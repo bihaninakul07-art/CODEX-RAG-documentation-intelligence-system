@@ -1,0 +1,14 @@
+# Secrets
+.env
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Local vector DB data
+data/chroma_db/*
+!data/chroma_db/.gitkeep
+
+# OS junk
+.DS_Store
