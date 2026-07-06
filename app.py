@@ -52,7 +52,7 @@ section[data-testid="stSidebar"] {
 background: linear-gradient(180deg, #0d131c 0%, #0a0e14 100%);
 border-right: 1px solid var(--border);
 }
-#MainMenu, footer { visibility: hidden; }
+ footer { visibility: hidden; }
 /* ── header ─────────────────────────────────────────────────────────── */
 .codex-header {
 display: flex; align-items: center; justify-content: space-between; gap: 16px;
