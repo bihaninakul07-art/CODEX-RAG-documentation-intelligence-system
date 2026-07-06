@@ -2,16 +2,6 @@
 
 > A production-grade RAG application that doesn't just answer questions — it reasons across multiple documents, traces dependencies, detects contradictions, and generates structured analyses.
 
----
-
-## 📌 Task 6: RAG Application — Submission
-
-**Name:** [Your Name]  
-**Deadline:** Monday, 6:00 PM  
-**Repository:** [Your GitHub Link]
-
----
-
 ## 🧠 What is CODEX?
 
 CODEX is a Retrieval-Augmented Generation (RAG) system built for technical documentation. Upload your PDFs, DOCX files, Markdown, code files, or plain text — and instead of a simple search box, you get an analyst that understands how your documents relate to each other.
