@@ -43,7 +43,9 @@ vector_store.py — stores vectors + metadata in ChromaDB
          BM25                     Semantic cosine
       (keyword)                  (embedding similarity)
             └─────────────┬─────────────┘
-                  RRF Fusion (reranking)
+                    RRF Fusion
+                          ↓
+        (optional) LLM reranks the pooled candidates
                           ↓
                Top K most relevant chunks
                           ↓
@@ -120,17 +122,20 @@ This consistently outperforms either method alone, especially on technical docum
 
 ```
 codex/
-├── app.py                  ← Streamlit UI (6 tabs, streaming, dark theme)
+├── app.py                  ← Streamlit UI (7 tabs, streaming, dark theme, optional password gate)
 ├── core/
 │   ├── parser.py           ← Multi-format document parser
 │   ├── embeddings.py       ← fastembed local embeddings
 │   ├── vector_store.py     ← ChromaDB wrapper
-│   ├── retriever.py        ← Hybrid BM25 + semantic + RRF
+│   ├── retriever.py        ← Hybrid BM25 + semantic + RRF + optional LLM reranking
 │   ├── llm.py              ← Groq LLM (streaming + non-streaming)
 │   ├── analysis.py         ← Impact analysis, contradictions, checklists, briefings
 │   └── graph.py            ← Dependency graph extractor
+├── vendor/
+│   └── d3.min.js           ← D3.js, vendored locally (no CDN dependency at runtime)
 ├── data/
 │   └── chroma_db/          ← Persistent vector index
+├── .env                    ← Your local secrets (GROQ_API_KEY, optional APP_PASSWORD) — not committed
 ├── .env.example
 └── requirements.txt
 ```
@@ -144,17 +149,18 @@ codex/
 - [x] Custom knowledge base upload (PDF, DOCX, TXT, MD, and more)
 - [x] Embeddings + vector database (fastembed + ChromaDB)
 - [x] Responses grounded in retrieved context only
-- [x] Source citations shown under every response
-- [x] Polished, user-friendly frontend (dark-themed, 6-tab Streamlit UI)
+- [x] Source citations shown under every response, with confidence scores
+- [x] Polished, user-friendly frontend (dark-themed, 7-tab Streamlit UI)
 
 ### Bonus Features
 - [x] Multiple document formats — PDF, DOCX, Markdown, TXT, Python, JS, TS, JSON, YAML, Go, Rust, Java
 - [x] Hybrid search — BM25 + semantic with Reciprocal Rank Fusion
 - [x] Conversation memory — last 3 turns injected into every prompt
-- [x] Reranking — RRF re-scores all candidates before synthesis
+- [x] Reranking — optional LLM-based reranking (toggle in Settings): pulls a larger candidate pool from RRF, then has the LLM reorder it by actual relevance before answering. Falls back safely to RRF order if the LLM call fails.
 - [x] Multi-document querying — retrieval spans all indexed documents simultaneously
 - [x] Streaming responses — token-by-token via Groq
 - [x] Document management — per-document toggle and delete in the sidebar
+- [x] Authentication — optional password gate via the `APP_PASSWORD` environment variable; the app runs with no login wall if it's left unset
 
 ### Original Features (beyond the bonus list)
 - [x] **Impact Analysis** — "What breaks if I change `user_id`?" traces the field across all documents and returns a structured risk report
@@ -186,8 +192,10 @@ pip install -r requirements.txt
 ```bash
 cp .env.example .env
 nano .env   # paste your key from console.groq.com/keys
-export $(cat .env | xargs)
 ```
+`app.py` calls `load_dotenv()` on startup, so anything in `.env` is picked up
+automatically — no manual `export` needed. Optionally set `APP_PASSWORD` in
+the same file to require a login screen; leave it blank to skip auth entirely.
 
 ### 5. Run
 ```bash
@@ -203,6 +211,7 @@ Opens at `http://localhost:8501`
 | Package | Purpose |
 |---|---|
 | `streamlit` | Frontend UI |
+| `python-dotenv` | Loads `.env` (API key, optional password) into the environment |
 | `chromadb` | Vector database |
 | `fastembed` | Local embeddings (no API key) |
 | `rank-bm25` | BM25 keyword search |
@@ -210,46 +219,7 @@ Opens at `http://localhost:8501`
 | `pypdf` | PDF parsing |
 | `python-docx` | DOCX parsing |
 | `numpy` | Vector math |
+| `plotly` | Embedding Space scatter plot |
+| `scikit-learn` | PCA dimensionality reduction for the embedding scatter plot |
 
 ---
-
-## 🎥 Demo
-
-[Insert demo video link here]
-
-## Bug fix log (continued)
-
-### Dependency Graph tab rendering blank (RESOLVED)
-
-**Root cause:** `core/graph.py`'s `extract_graph()` (both the LLM path and
-`_fallback_graph()`) emits edges shaped like `{"from": ..., "to": ..., "label": ...}`.
-The D3 code in `app.py` passed these straight into `d3.forceLink(graph.edges)`,
-but `d3.forceLink`'s default accessors read `link.source` / `link.target` — not
-`link.from` / `link.to`. Since every edge was missing those properties,
-`forceLink`'s internal node lookup received `undefined` and threw
-`Error: node not found: undefined` the moment the simulation was constructed —
-*before* any node/link/label was ever appended to the `<svg>`. That's why the
-node/edge count above the graph was always correct (pure Python, ran fine)
-while the visualization area stayed empty (JS died on the first tick, silently,
-inside the iframe).
-
-Confirmed via a headless DOM (jsdom) test that reproduces exactly what
-`st.components.v1.html()` renders:
-- Original code → `Uncaught [Error: node not found: undefined]`, 0 circles appended.
-- Fixed code → no errors, circles/lines/labels appended as expected.
-
-**Fix:** remap edges before handing them to D3:
-```js
-const edges = graph.edges.map(e => ({...e, source: e.from, target: e.to}));
-```
-and use `edges` (not `graph.edges`) in `forceLink`, and the two `.data(...)` calls
-for links/labels.
-
-**Also fixed (defense-in-depth):** D3 v7.8.5 was loaded from
-`cdnjs.cloudflare.com` inside the iframe on every render. That's a real failure
-mode in its own right (ad blockers, corporate network policies, offline dev
-environments) — flagged as hypothesis #1 in the original bug notes but not
-confirmed as *the* cause here. Vendored `d3.min.js` locally at
-`vendor/d3.min.js` and inlined it directly into the generated `<script>` tag via
-`Path(__file__).parent / "vendor" / "d3.min.js"`, so the graph tab has zero
-external network dependency at render time.
